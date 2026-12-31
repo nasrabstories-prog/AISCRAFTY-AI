@@ -1,6 +1,7 @@
 package ai.aiscrafty.avatar
 
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -87,7 +88,8 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             running = true
             Choreographer.getInstance().postFrameCallback(this)
         } catch (t: Throwable) {
-            lastError = t.message
+            lastError = t.stackTraceToString()
+            Log.e(TAG, "Avatar initialization failed", t)
             release()
         }
     }
@@ -117,7 +119,8 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                 r.endFrame()
             }
         } catch (t: Throwable) {
-            lastError = t.message
+            lastError = t.stackTraceToString()
+            Log.e(TAG, "Avatar render frame failed", t)
             running = false
         }
         if (running) Choreographer.getInstance().postFrameCallback(this)
@@ -215,5 +218,9 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         e.destroy()
         engine = null
         rootInstance = 0
+    }
+
+    private companion object {
+        const val TAG = "AISCRAFTY_AVATAR"
     }
 }
