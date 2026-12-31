@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
 private fun AvatarCommandScreen() {
     val avatarSurface = remember { mutableStateOf<AvatarSurface?>(null) }
     var command by remember { mutableStateOf("") }
+    var avatarDiagnostic by remember { mutableStateOf("جارٍ تهيئة الشخصية ثلاثية الأبعاد...") }
 
     fun runCommand(raw: String) {
         avatarSurface.value?.executeCommand(raw)
@@ -79,9 +80,22 @@ private fun AvatarCommandScreen() {
         )
     ) {
         AndroidView(
-            factory = { context -> AvatarSurface(context).also { avatarSurface.value = it } },
+            factory = { context -> AvatarSurface(context).also { surface ->
+                avatarSurface.value = surface
+                surface.onDiagnostic = { message -> avatarDiagnostic = message }
+            } },
             modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
-            update = { avatarSurface.value = it }
+            update = {
+                avatarSurface.value = it
+                it.onDiagnostic = { message -> avatarDiagnostic = message }
+            }
+        )
+
+        Text(
+            text = avatarDiagnostic,
+            color = Color(0xFFFFC58A),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp, start = 18.dp, end = 18.dp)
         )
 
         Surface(
