@@ -6,7 +6,6 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.google.android.filament.*
 import com.google.android.filament.gltfio.*
-import com.google.android.filament.utils.Float3
 import java.nio.ByteBuffer
 import kotlin.math.cos
 import kotlin.math.sin
@@ -206,7 +205,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         scene?.let { e.destroyScene(it) }; scene = null
         renderer?.let { e.destroyRenderer(it) }; renderer = null
         if (lightEntity != 0) {
-            e.destroyLight(lightEntity)
+            e.destroyEntity(lightEntity)
             EntityManager.get().destroy(lightEntity)
             lightEntity = 0
         }
