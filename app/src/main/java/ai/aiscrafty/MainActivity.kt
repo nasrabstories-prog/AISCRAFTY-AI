@@ -12,8 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import ai.aiscrafty.avatar.AvatarSurface
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +44,7 @@ class MainActivity : ComponentActivity() {
     var arabic by remember { mutableStateOf(prefs.getBoolean("arabic", true)) }
     Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("AISCRAFTY AI"); TextButton(onClick = { showSettings = true }) { Text(if (arabic) "الإعدادات" else "Settings") }; TextButton(onClick = { arabic = !arabic; prefs.edit().putBoolean("arabic", arabic).apply() }) { Text(if (arabic) "English" else "العربية") } }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { AndroidView(factory = { AvatarSurface(it) }, modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (arabic) "الشخصية ثلاثية الأبعاد قيد التجهيز" else "3D avatar is being prepared") }
         Text(if (arabic) "جاهزة للمساعدة" else "Ready to assist")
         if (showSettings) AlertDialog(onDismissRequest = { showSettings = false }, title = { Text(if (arabic) "الإعدادات" else "Settings") }, text = { Text(if (arabic) "الشخصية ثلاثية الأبعاد قيد التطوير" else "3D avatar in development") }, confirmButton = { TextButton(onClick = { showSettings = false }) { Text(if (arabic) "إغلاق" else "Close") } })
     } }
