@@ -67,8 +67,6 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             provider = UbershaderProvider(e)
             loader = AssetLoader(e, provider!!, EntityManager.get())
             resources = ResourceLoader(e, true)
-            resources!!.addStbProvider("image/png", StbProvider(e))
-            resources!!.addStbProvider("image/jpeg", StbProvider(e))
 
             val bytes = context.assets.open("aiscrafty_woman.glb").use { it.readBytes() }
             require(bytes.size > 1024 && bytes[0] == 0x67.toByte() && bytes[1] == 0x6C.toByte() &&
