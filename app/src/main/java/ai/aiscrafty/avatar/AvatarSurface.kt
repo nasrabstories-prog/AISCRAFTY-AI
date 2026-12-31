@@ -37,6 +37,11 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
     private var yaw = 0f
     private var modelScale = 1f
     private var lastError: String? = null
+    var onDiagnostic: ((String) -> Unit)? = null
+
+    private fun reportDiagnostic(message: String) {
+        post { onDiagnostic?.invoke(message) }
+    }
 
     init { holder.addCallback(this); setBackgroundColor(android.graphics.Color.TRANSPARENT) }
 
@@ -85,11 +90,13 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                 animationStartNanos = System.nanoTime()
             }
             applyRootTransform()
+            reportDiagnostic("تم تحميل المجسم وتهيئة محرك العرض")
             running = true
             Choreographer.getInstance().postFrameCallback(this)
         } catch (t: Throwable) {
             lastError = t.stackTraceToString()
             Log.e(TAG, "Avatar initialization failed", t)
+            reportDiagnostic("فشل تحميل الشخصية: ${t.javaClass.simpleName}: ${t.message ?: "لا توجد تفاصيل"}")
             release()
         }
     }
@@ -121,6 +128,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         } catch (t: Throwable) {
             lastError = t.stackTraceToString()
             Log.e(TAG, "Avatar render frame failed", t)
+            reportDiagnostic("فشل عرض الشخصية: ${t.javaClass.simpleName}: ${t.message ?: "لا توجد تفاصيل"}")
             running = false
         }
         if (running) Choreographer.getInstance().postFrameCallback(this)
