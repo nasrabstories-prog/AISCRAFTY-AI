@@ -75,7 +75,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                 bytes[2] == 0x54.toByte() && bytes[3] == 0x46.toByte()) { "Avatar GLB is missing or invalid" }
             val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
             asset = loader!!.createAsset(buffer) ?: error("Filament could not parse avatar GLB")
-            check(resources!!.loadResources(asset!!)) { "Could not load avatar textures and buffers" }
+            resources!!.loadResources(asset!!)
             asset!!.releaseSourceData()
             scene!!.addEntities(asset!!.entities)
             animator = asset!!.instance.animator
