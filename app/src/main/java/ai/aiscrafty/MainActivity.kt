@@ -80,21 +80,20 @@ private fun AvatarCommandScreen() {
     var rotation by remember { mutableFloatStateOf(0f) }
     var scale by remember { mutableFloatStateOf(1f) }
     var command by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("الشخصية جاهزة للتحكم") }
-    var panelExpanded by remember { mutableStateOf(true) }
 
     fun runCommand(raw: String) {
         when (raw.trim().lowercase()) {
-            "يمين", "تحرك يمين", "right", "move right" -> { moveX = (moveX + 42f).coerceIn(-130f, 130f); status = "تحركت الشخصية يميناً" }
-            "يسار", "تحرك يسار", "left", "move left" -> { moveX = (moveX - 42f).coerceIn(-130f, 130f); status = "تحركت الشخصية يساراً" }
-            "للأمام", "تقدم", "forward", "move forward" -> { moveY = (moveY - 38f).coerceIn(-100f, 100f); status = "تقدمت الشخصية" }
-            "للخلف", "تراجع", "back", "move back" -> { moveY = (moveY + 38f).coerceIn(-100f, 100f); status = "تراجعت الشخصية" }
-            "استدر يمين", "دور يمين", "turn right" -> { rotation = (rotation + 20f).coerceIn(-180f, 180f); status = "استدارت الشخصية يميناً" }
-            "استدر يسار", "دور يسار", "turn left" -> { rotation = (rotation - 20f).coerceIn(-180f, 180f); status = "استدارت الشخصية يساراً" }
-            "اقترب", "تكبير", "zoom in" -> { scale = (scale + 0.1f).coerceAtMost(1.45f); status = "تم تقريب الشخصية" }
-            "ابتعد", "تصغير", "zoom out" -> { scale = (scale - 0.1f).coerceAtLeast(0.65f); status = "تم إبعاد الشخصية" }
-            "عودة", "إعادة", "توقف", "reset", "home" -> { moveX = 0f; moveY = 0f; rotation = 0f; scale = 1f; status = "عادت الشخصية إلى وضعها الأصلي" }
-            else -> status = "أمر غير معروف. استخدم أحد أوامر تحريك الشخصية."
+            "يمين", "تحرك يمين", "right", "move right" -> moveX = (moveX + 42f).coerceIn(-130f, 130f)
+            "يسار", "تحرك يسار", "left", "move left" -> moveX = (moveX - 42f).coerceIn(-130f, 130f)
+            "للأمام", "تقدم", "forward", "move forward" -> moveY = (moveY - 38f).coerceIn(-100f, 100f)
+            "للخلف", "تراجع", "back", "move back" -> moveY = (moveY + 38f).coerceIn(-100f, 100f)
+            "استدر يمين", "دور يمين", "turn right" -> rotation = (rotation + 20f).coerceIn(-180f, 180f)
+            "استدر يسار", "دور يسار", "turn left" -> rotation = (rotation - 20f).coerceIn(-180f, 180f)
+            "اقترب", "تكبير", "zoom in" -> scale = (scale + 0.1f).coerceAtMost(1.45f)
+            "ابتعد", "تصغير", "zoom out" -> scale = (scale - 0.1f).coerceAtLeast(0.65f)
+            "عودة", "إعادة", "توقف", "reset", "home" -> {
+                moveX = 0f; moveY = 0f; rotation = 0f; scale = 1f
+            }
         }
         command = ""
     }
@@ -113,7 +112,7 @@ private fun AvatarCommandScreen() {
 
         AvatarFigure(
             Modifier.fillMaxSize()
-                .padding(top = 18.dp, bottom = if (panelExpanded) 270.dp else 105.dp)
+                .padding(top = 12.dp, bottom = 92.dp)
                 .graphicsLayer {
                     translationX = moveX
                     translationY = moveY
@@ -130,94 +129,43 @@ private fun AvatarCommandScreen() {
                 }
         )
 
-        Text(
-            "AISCRAFTY",
-            Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
-            color = Silver,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Light,
-            letterSpacing = 2.sp
-        )
-
         Surface(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = Color(0xEE101925),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x5579D8FF))
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("نافذة أوامر الشخصية", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(status, color = IceBlue, fontSize = 11.sp)
-                    }
-                    TextButton(onClick = { panelExpanded = !panelExpanded }) {
-                        Text(if (panelExpanded) "طيّ" else "فتح", color = IceBlue)
-                    }
-                }
-                if (panelExpanded) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                        CommandButton("يسار", { runCommand("يسار") }, Modifier.weight(1f))
-                        CommandButton("تقدم", { runCommand("تقدم") }, Modifier.weight(1f))
-                        CommandButton("يمين", { runCommand("يمين") }, Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                        CommandButton("استدر يسار", { runCommand("استدر يسار") }, Modifier.weight(1f))
-                        CommandButton("عودة للوضع الأصلي", { runCommand("عودة") }, Modifier.weight(1.5f))
-                        CommandButton("استدر يمين", { runCommand("استدر يمين") }, Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                        CommandButton("اقترب", { runCommand("اقترب") }, Modifier.weight(1f))
-                        CommandButton("تراجع", { runCommand("تراجع") }, Modifier.weight(1f))
-                        CommandButton("ابتعد", { runCommand("ابتعد") }, Modifier.weight(1f))
-                    }
-                    OutlinedTextField(
-                        value = command,
-                        onValueChange = { command = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        placeholder = { Text("اكتب أمراً لتحريك الشخصية فقط", color = Color(0xFF8293A5)) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Silver,
-                            unfocusedTextColor = Silver,
-                            focusedBorderColor = IceBlue,
-                            unfocusedBorderColor = Color(0x6689CDEB),
-                            cursorColor = IceBlue
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { runCommand(command) })
-                    )
-                    Button(
-                        onClick = { runCommand(command) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24445B), contentColor = Silver),
-                        enabled = command.isNotBlank()
-                    ) { Text("تنفيذ أمر الشخصية") }
-                    Text(
-                        "الأوامر المقبولة: يمين، يسار، تقدم، تراجع، استدر يمين، استدر يسار، اقترب، ابتعد، عودة",
-                        color = Color(0xFF93A6B8),
-                        fontSize = 10.sp,
-                        lineHeight = 15.sp
-                    )
-                }
+            Row(
+                Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = { command = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("اكتب أمر حركة الشخصية", color = Color(0xFF8293A5)) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Silver,
+                        unfocusedTextColor = Silver,
+                        focusedBorderColor = IceBlue,
+                        unfocusedBorderColor = Color(0x6689CDEB),
+                        cursorColor = IceBlue
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { runCommand(command) })
+                )
+                Button(
+                    onClick = { runCommand(command) },
+                    modifier = Modifier.height(56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24445B), contentColor = Silver),
+                    enabled = command.isNotBlank()
+                ) { Text("تنفيذ") }
             }
         }
-    }
-}
-
-@Composable
-private fun CommandButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 42.dp),
-        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp),
-        shape = RoundedCornerShape(13.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Silver),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x6689CDEB))
-    ) {
-        Text(label, fontSize = 11.sp, maxLines = 1)
     }
 }
 
