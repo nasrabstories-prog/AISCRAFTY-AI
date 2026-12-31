@@ -1,12 +1,19 @@
 # Avatar specification
 
-Realistic adult female digital human, dark navy technical clothing with subtle cyan accents, natural dark hair and neutral professional expression. Full body portrait framing, skeleton with humanoid joints, facial blend shapes and visemes.
+A realistic adult female digital human, full body, dark hair, modern black/navy technical clothing and restrained blue accents.
 
-## Asset pipeline
-Licensed original or redistributable GLB with PBR textures, animation clips Idle, Listening, Thinking, Speaking, Executing, Success, Error. Validate skeleton, texture sizes, mobile performance and license before inclusion.
+## Required asset features
+- glTF 2.0 GLB with PBR base-color, metallic-roughness and normal textures
+- humanoid skeleton with body and hair joints
+- facial blend shapes for blinking, expressions and visemes
+- animation clips for idle breathing, listening, thinking, speaking, success and error
+- optional secondary-motion setup for hair and cloth
+
+## Runtime behavior
+Touch rotation and pinch zoom are supported by the current preview surface. Production character animation, eye tracking, dynamic breathing, facial expressions, hair/cloth simulation and lip synchronization require the final rigged asset and runtime integration.
 
 ## Quality budgets (targets, not measured)
-Low: 25k triangles, 1024 textures, 30 FPS. Balanced: 50k triangles, 2048 textures, 30 FPS. High: 80k triangles, 2048 textures, 60 FPS on capable devices. Hair uses cards; avoid expensive transparency.
+Low: 25k triangles, 1024 textures, 30 FPS. Balanced: 50k triangles, 2048 textures, 30 FPS. High: 80k triangles, 2048 textures, 60 FPS on capable devices. Hair should use mobile-friendly cards and avoid expensive transparency.
 
 ## Delivery gates
-Asset license verified, skeleton animation and blend shapes tested, portrait framing verified, real-device FPS and thermal tests, Arabic/English UI and accessibility tests.
+Asset license verified; GLB validator passes; skeleton, facial blend shapes and animation clips tested; portrait framing verified; real-device FPS, thermal and memory tests; Arabic/English and accessibility tests.
