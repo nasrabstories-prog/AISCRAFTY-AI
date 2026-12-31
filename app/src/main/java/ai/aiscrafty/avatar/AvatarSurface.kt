@@ -37,22 +37,6 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             view!!.scene = scene
             view!!.camera = camera
             camera.lookAt(0.0, 0.95, 4.2, 0.0, 0.95, 0.0, 0.0, 1.0, 0.0)
-            val mp = UbershaderProvider(e)
-            provider = mp
-            val al = AssetLoader(e, mp, EntityManager.get())
-            loader = al
-            resources = ResourceLoader(e)
-            try {
-                val bytes = context.assets.open("aiscrafty_avatar.glb").use { it.readBytes() }
-                val buffer = ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }
-                val model = al.createAsset(buffer)
-                if (model != null) {
-                    asset = model
-                    resources!!.loadResources(model)
-                    scene!!.addEntities(model.entities)
-                    model.releaseSourceData()
-                }
-            } catch (_: java.io.IOException) { /* Model not packaged yet. */ }
             swapChain = e.createSwapChain(holder.surface)
             running = true
             Choreographer.getInstance().postFrameCallback(this)
@@ -73,18 +57,8 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         val v = view
         if (r != null && s != null && v != null && r.beginFrame(s, frameTimeNanos)) {
             try {
-                asset?.instance?.animator?.let { animator ->
-                    if (started == 0L) started = frameTimeNanos
-                    if (animator.animationCount > 0) {
-                        val index = animationIndex.coerceIn(0, animator.animationCount - 1)
-                        val duration = animator.getAnimationDuration(index)
-                        val time = if (duration > 0f) ((frameTimeNanos - started) / 1e9).toFloat() % duration else 0f
-                        animator.applyAnimation(index, time)
-                        animator.updateBoneMatrices()
-                    }
-                }
                 r.render(v)
-            } finally { r.endFrame() }
+            } catch (_: RuntimeException) { running = false } finally { r.endFrame() }
         }
         if (running) Choreographer.getInstance().postFrameCallback(this)
     }
