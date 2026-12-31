@@ -6,21 +6,14 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,13 +26,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.min
 
 private val Night = Color(0xFF05080F)
-private val Ice = Color(0xFFB9E8FF)
 private val Silver = Color(0xFFD8E1EA)
 private val IceBlue = Color(0xFF79D8FF)
 
@@ -47,9 +40,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         immersive(true)
-        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = IceBlue, background = Night, surface = Color(0xFF101722))) { AssistantScreen() } }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = IceBlue, background = Night, surface = Color(0xFF101722))) {
+                AvatarCommandScreen()
+            }
+        }
     }
-    fun immersive(enabled: Boolean) {
+
+    private fun immersive(enabled: Boolean) {
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
             window.insetsController?.apply {
@@ -58,9 +56,17 @@ class MainActivity : ComponentActivity() {
             }
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (enabled) (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION) else 0
+            window.decorView.systemUiVisibility = if (enabled) (
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            ) else 0
         }
     }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) immersive(true)
@@ -68,182 +74,185 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AssistantScreen() {
-    val context = LocalContext.current
-    val activity = context as? MainActivity
-    val prefs = remember { context.getSharedPreferences("settings", 0) }
-    var arabic by remember { mutableStateOf(prefs.getBoolean("arabic", true)) }
-    var settings by remember { mutableStateOf(false) }
-    var controlsVisible by remember { mutableStateOf(true) }
-    var captions by remember { mutableStateOf(prefs.getBoolean("captions", true)) }
-    var backgroundChoice by remember { mutableIntStateOf(prefs.getInt("studio_bg", 0).coerceIn(0, 3)) }
-    var lighting by remember { mutableFloatStateOf(prefs.getFloat("lighting", 0.72f)) }
-    var avatarSize by remember { mutableFloatStateOf(prefs.getFloat("avatar_size", 1f)) }
-    var shot by remember { mutableIntStateOf(prefs.getInt("camera_shot", 0).coerceIn(0, 2)) }
-    var zoom by remember { mutableFloatStateOf(1f) }
+private fun AvatarCommandScreen() {
+    var moveX by remember { mutableFloatStateOf(0f) }
+    var moveY by remember { mutableFloatStateOf(0f) }
     var rotation by remember { mutableFloatStateOf(0f) }
-    var fullscreen by remember { mutableStateOf(true) }
-    val backgrounds = listOf(Color(0xFF080D18), Color(0xFF101B2A), Color(0xFF111827), Color(0xFF151923))
-    val labels = if (arabic) listOf("كاملة", "نصفية", "قريبة") else listOf("Full", "Portrait", "Close")
-    val transition = rememberInfiniteTransition(label = "studioGlow")
-    val pulse by transition.animateFloat(initialValue = 0.32f, targetValue = 0.72f, animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
-    val bg = backgrounds[backgroundChoice]
+    var scale by remember { mutableFloatStateOf(1f) }
+    var command by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("الشخصية جاهزة للتحكم") }
+    var panelExpanded by remember { mutableStateOf(true) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(bg, Night, Color(0xFF03060B))))) {
+    fun runCommand(raw: String) {
+        when (raw.trim().lowercase()) {
+            "يمين", "تحرك يمين", "right", "move right" -> { moveX = (moveX + 42f).coerceIn(-130f, 130f); status = "تحركت الشخصية يميناً" }
+            "يسار", "تحرك يسار", "left", "move left" -> { moveX = (moveX - 42f).coerceIn(-130f, 130f); status = "تحركت الشخصية يساراً" }
+            "للأمام", "تقدم", "forward", "move forward" -> { moveY = (moveY - 38f).coerceIn(-100f, 100f); status = "تقدمت الشخصية" }
+            "للخلف", "تراجع", "back", "move back" -> { moveY = (moveY + 38f).coerceIn(-100f, 100f); status = "تراجعت الشخصية" }
+            "استدر يمين", "دور يمين", "turn right" -> { rotation = (rotation + 20f).coerceIn(-180f, 180f); status = "استدارت الشخصية يميناً" }
+            "استدر يسار", "دور يسار", "turn left" -> { rotation = (rotation - 20f).coerceIn(-180f, 180f); status = "استدارت الشخصية يساراً" }
+            "اقترب", "تكبير", "zoom in" -> { scale = (scale + 0.1f).coerceAtMost(1.45f); status = "تم تقريب الشخصية" }
+            "ابتعد", "تصغير", "zoom out" -> { scale = (scale - 0.1f).coerceAtLeast(0.65f); status = "تم إبعاد الشخصية" }
+            "عودة", "إعادة", "توقف", "reset", "home" -> { moveX = 0f; moveY = 0f; rotation = 0f; scale = 1f; status = "عادت الشخصية إلى وضعها الأصلي" }
+            else -> status = "أمر غير معروف. استخدم أحد أوامر تحريك الشخصية."
+        }
+        command = ""
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF101722), Night, Color(0xFF020409)))
+        )
+    ) {
         Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height * 0.46f)
-            drawCircle(IceBlue.copy(alpha = lighting * pulse * 0.14f), size.minDimension * 0.42f, center)
-            drawCircle(IceBlue.copy(alpha = lighting * 0.12f), size.minDimension * 0.33f, center, style = Stroke(width = 1.2.dp.toPx()))
-            drawCircle(Silver.copy(alpha = 0.06f), size.minDimension * 0.39f, center, style = Stroke(width = 0.7.dp.toPx()))
+            val center = Offset(size.width / 2f, size.height * 0.43f)
+            drawCircle(IceBlue.copy(alpha = 0.08f), size.minDimension * 0.39f, center)
+            drawCircle(IceBlue.copy(alpha = 0.18f), size.minDimension * 0.34f, center, style = Stroke(width = 1.2.dp.toPx()))
+            drawCircle(Silver.copy(alpha = 0.05f), size.minDimension * 0.37f, center, style = Stroke(width = 0.8.dp.toPx()))
         }
 
-        AvatarPreview(
-            modifier = Modifier.fillMaxSize().padding(top = 42.dp, bottom = 38.dp)
+        AvatarFigure(
+            Modifier.fillMaxSize()
+                .padding(top = 18.dp, bottom = if (panelExpanded) 270.dp else 105.dp)
                 .graphicsLayer {
-                    scaleX = zoom * avatarSize
-                    scaleY = zoom * avatarSize
+                    translationX = moveX
+                    translationY = moveY
                     rotationZ = rotation
+                    scaleX = scale
+                    scaleY = scale
                 }
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, gestureZoom, _ ->
-                        zoom = (zoom * gestureZoom).coerceIn(0.65f, 1.9f)
-                        rotation = (rotation + pan.x * 0.18f).coerceIn(-55f, 55f)
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        moveX = (moveX + pan.x).coerceIn(-220f, 220f)
+                        moveY = (moveY + pan.y).coerceIn(-180f, 180f)
+                        scale = (scale * zoom).coerceIn(0.65f, 1.45f)
                     }
-                },
-            light = lighting,
-            glow = pulse,
-            shot = shot
+                }
         )
 
-        if (controlsVisible) {
-            Row(
-                Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 22.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("AISCRAFTY", color = Silver, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Light)
-                    Text("AI COMPANION  /  DIGITAL HUMAN", color = IceBlue, style = MaterialTheme.typography.labelSmall)
-                }
+        Text(
+            "AISCRAFTY",
+            Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
+            color = Silver,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Light,
+            letterSpacing = 2.sp
+        )
+
+        Surface(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = Color(0xEE101925),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x5579D8FF))
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FloatingGlassButton(if (arabic) "EN" else "ع", { arabic = !arabic; prefs.edit().putBoolean("arabic", arabic).apply() })
-                    Spacer(Modifier.width(8.dp))
-                    FloatingGlassButton("⚙", { settings = true })
-                }
-            }
-
-            Column(Modifier.align(Alignment.CenterEnd).padding(end = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FloatingGlassButton("＋", { zoom = (zoom + 0.12f).coerceAtMost(1.9f) })
-                FloatingGlassButton("－", { zoom = (zoom - 0.12f).coerceAtLeast(0.65f) })
-                FloatingGlassButton("↻", { zoom = 1f; rotation = 0f })
-                FloatingGlassButton("◐", { backgroundChoice = (backgroundChoice + 1) % backgrounds.size; prefs.edit().putInt("studio_bg", backgroundChoice).apply() })
-            }
-
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    labels.forEachIndexed { index, label ->
-                        FilterChip(selected = shot == index, onClick = { shot = index; prefs.edit().putInt("camera_shot", index).apply() }, label = { Text(label) })
+                    Column(Modifier.weight(1f)) {
+                        Text("نافذة أوامر الشخصية", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(status, color = IceBlue, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = { panelExpanded = !panelExpanded }) {
+                        Text(if (panelExpanded) "طيّ" else "فتح", color = IceBlue)
                     }
                 }
-                Spacer(Modifier.height(9.dp))
-                if (captions) Text(if (arabic) "جاهزة للاستماع" else "READY TO LISTEN", color = IceBlue, style = MaterialTheme.typography.titleMedium)
-                AudioPulse(pulse)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    FloatingGlassButton("☼", { settings = true })
-                    FloatingGlassButton("▣", { fullscreen = !fullscreen; activity?.immersive(fullscreen) })
-                    FloatingGlassButton("◌", { controlsVisible = false })
+                if (panelExpanded) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                        CommandButton("يسار", { runCommand("يسار") }, Modifier.weight(1f))
+                        CommandButton("تقدم", { runCommand("تقدم") }, Modifier.weight(1f))
+                        CommandButton("يمين", { runCommand("يمين") }, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                        CommandButton("استدر يسار", { runCommand("استدر يسار") }, Modifier.weight(1f))
+                        CommandButton("عودة للوضع الأصلي", { runCommand("عودة") }, Modifier.weight(1.5f))
+                        CommandButton("استدر يمين", { runCommand("استدر يمين") }, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                        CommandButton("اقترب", { runCommand("اقترب") }, Modifier.weight(1f))
+                        CommandButton("تراجع", { runCommand("تراجع") }, Modifier.weight(1f))
+                        CommandButton("ابتعد", { runCommand("ابتعد") }, Modifier.weight(1f))
+                    }
+                    OutlinedTextField(
+                        value = command,
+                        onValueChange = { command = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        placeholder = { Text("اكتب أمراً لتحريك الشخصية فقط", color = Color(0xFF8293A5)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Silver,
+                            unfocusedTextColor = Silver,
+                            focusedBorderColor = IceBlue,
+                            unfocusedBorderColor = Color(0x6689CDEB),
+                            cursorColor = IceBlue
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { runCommand(command) })
+                    )
+                    Button(
+                        onClick = { runCommand(command) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24445B), contentColor = Silver),
+                        enabled = command.isNotBlank()
+                    ) { Text("تنفيذ أمر الشخصية") }
+                    Text(
+                        "الأوامر المقبولة: يمين، يسار، تقدم، تراجع، استدر يمين، استدر يسار، اقترب، ابتعد، عودة",
+                        color = Color(0xFF93A6B8),
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
                 }
             }
-        } else {
-            FloatingGlassButton("＋", { controlsVisible = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp))
-        }
-
-        if (settings) {
-            AlertDialog(
-                onDismissRequest = { settings = false },
-                containerColor = Color(0xFF111925),
-                title = { Text(if (arabic) "استوديو AISCRAFTY" else "AISCRAFTY STUDIO", color = Silver) },
-                text = {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (arabic) "الخلفية" else "Studio background", color = IceBlue)
-                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            backgrounds.forEachIndexed { i, color ->
-                                Surface(onClick = { backgroundChoice = i; prefs.edit().putInt("studio_bg", i).apply() }, modifier = Modifier.size(42.dp), shape = CircleShape, color = color, border = if (i == backgroundChoice) androidx.compose.foundation.BorderStroke(2.dp, IceBlue) else null) {}
-                            }
-                        }
-                        Text(if (arabic) "شدة الإضاءة" else "Lighting intensity", color = Silver)
-                        Slider(value = lighting, onValueChange = { lighting = it }, onValueChangeFinished = { prefs.edit().putFloat("lighting", lighting).apply() }, valueRange = 0.15f..1f)
-                        Text(if (arabic) "حجم الشخصية" else "Avatar scale", color = Silver)
-                        Slider(value = avatarSize, onValueChange = { avatarSize = it }, onValueChangeFinished = { prefs.edit().putFloat("avatar_size", avatarSize).apply() }, valueRange = 0.7f..1.35f)
-                        Text(if (arabic) "زاوية العرض" else "Camera framing", color = Silver)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            labels.forEachIndexed { i, label -> FilterChip(selected = shot == i, onClick = { shot = i; prefs.edit().putInt("camera_shot", i).apply() }, label = { Text(label) }) }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (arabic) "عرض النص المصاحب" else "Captions", color = Silver, modifier = Modifier.weight(1f))
-                            Switch(checked = captions, onCheckedChange = { captions = it; prefs.edit().putBoolean("captions", it).apply() })
-                        }
-                        Text(if (arabic) "اسحب الشخصية للتدوير واستخدم إصبعين للتكبير" else "Drag to rotate and pinch to zoom", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    }
-                },
-                confirmButton = { TextButton(onClick = { settings = false }) { Text(if (arabic) "حفظ وإغلاق" else "Save & close", color = IceBlue) } }
-            )
         }
     }
 }
 
 @Composable
-private fun FloatingGlassButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, modifier = modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp), shape = CircleShape, color = Color(0x552D4055), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x6689CDEB)), contentColor = Silver) {
-        Box(Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            Text(label, color = Silver, style = MaterialTheme.typography.titleMedium)
-        }
+private fun CommandButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 42.dp),
+        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp),
+        shape = RoundedCornerShape(13.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Silver),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x6689CDEB))
+    ) {
+        Text(label, fontSize = 11.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun AudioPulse(pulse: Float) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(23.dp)) {
-        repeat(13) { index ->
-            val wave = (0.25f + ((index % 4) * 0.13f)) * pulse
-            Box(Modifier.width(3.dp).height((5f + wave * 22f).dp).clip(CircleShape).background(IceBlue.copy(alpha = 0.55f + wave * 0.45f)))
-        }
-    }
-}
-
-@Composable
-private fun AvatarPreview(modifier: Modifier = Modifier, light: Float = 0.7f, glow: Float = 0.5f, shot: Int = 0) {
+private fun AvatarFigure(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val cameraScale = when (shot) { 1 -> 1.18f; 2 -> 1.55f; else -> 0.92f }
-        val scale = min(w / 300f, h / 540f) * cameraScale
-        val ox = (w - 300f * scale) / 2f
-        val oy = (h - 540f * scale) / 2f
-        fun p(x: Float, y: Float) = Offset(ox + x * scale, oy + y * scale)
+        val unit = min(w / 300f, h / 560f)
+        val ox = (w - 300f * unit) / 2f
+        val oy = (h - 560f * unit) / 2f
+        fun p(x: Float, y: Float) = Offset(ox + x * unit, oy + y * unit)
         fun rect(x: Float, y: Float, width: Float, height: Float, color: Color) {
-            drawRoundRect(color, p(x,y), Size(width*scale,height*scale), androidx.compose.ui.geometry.CornerRadius(14f*scale))
+            drawRoundRect(color, p(x, y), Size(width * unit, height * unit), androidx.compose.ui.geometry.CornerRadius(14f * unit))
         }
         val skin = Color(0xFFBD8978)
         val suit = Color(0xFF17283A)
         val hair = Color(0xFF101725)
-        drawCircle(IceBlue.copy(alpha = light * glow * 0.12f), 150f*scale, p(150f,205f))
-        drawCircle(IceBlue.copy(alpha = light * 0.16f), 150f*scale, p(150f,205f), style = Stroke(width = 1.4f*scale))
-        rect(112f,65f,76f,115f,hair)
-        drawOval(skin,p(120f,75f),Size(60f*scale,85f*scale))
-        drawOval(hair,p(116f,66f),Size(68f*scale,45f*scale))
-        drawCircle(Color(0xFF252F3B),4f*scale,p(138f,111f))
-        drawCircle(Color(0xFF252F3B),4f*scale,p(162f,111f))
-        drawLine(Color(0xFF8A4857),p(141f,140f),p(159f,140f),2f*scale)
-        rect(137f,153f,26f,27f,skin)
-        rect(103f,175f,94f,145f,suit)
-        rect(77f,181f,30f,132f,suit)
-        rect(193f,181f,30f,132f,suit)
-        rect(113f,308f,34f,150f,suit)
-        rect(153f,308f,34f,150f,suit)
-        rect(109f,449f,42f,18f,hair)
-        rect(149f,449f,42f,18f,hair)
-        drawLine(IceBlue.copy(alpha = light),p(150f,185f),p(150f,285f),2.5f*scale)
-        drawCircle(IceBlue,6f*scale,p(150f,220f))
+        drawCircle(IceBlue.copy(alpha = 0.12f), 154f * unit, p(150f, 210f))
+        drawCircle(IceBlue.copy(alpha = 0.18f), 154f * unit, p(150f, 210f), style = Stroke(width = 1.3f * unit))
+        rect(112f, 65f, 76f, 115f, hair)
+        drawOval(skin, p(120f, 75f), Size(60f * unit, 85f * unit))
+        drawOval(hair, p(116f, 66f), Size(68f * unit, 45f * unit))
+        drawCircle(Color(0xFF252F3B), 4f * unit, p(138f, 111f))
+        drawCircle(Color(0xFF252F3B), 4f * unit, p(162f, 111f))
+        drawLine(Color(0xFF8A4857), p(141f, 140f), p(159f, 140f), 2f * unit)
+        rect(137f, 153f, 26f, 27f, skin)
+        rect(103f, 175f, 94f, 145f, suit)
+        rect(77f, 181f, 30f, 132f, suit)
+        rect(193f, 181f, 30f, 132f, suit)
+        rect(113f, 308f, 34f, 150f, suit)
+        rect(153f, 308f, 34f, 150f, suit)
+        rect(109f, 449f, 42f, 18f, hair)
+        rect(149f, 449f, 42f, 18f, hair)
+        drawLine(IceBlue, p(150f, 185f), p(150f, 285f), 2.5f * unit)
+        drawCircle(IceBlue, 6f * unit, p(150f, 220f))
     }
 }
