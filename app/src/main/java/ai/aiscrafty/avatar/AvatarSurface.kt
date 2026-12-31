@@ -73,7 +73,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         val v = view
         if (r != null && s != null && v != null && r.beginFrame(s, frameTimeNanos)) {
             try {
-                asset?.animator?.let { animator ->
+                asset?.instance?.animator?.let { animator ->
                     if (started == 0L) started = frameTimeNanos
                     if (animator.animationCount > 0) {
                         val index = animationIndex.coerceIn(0, animator.animationCount - 1)
