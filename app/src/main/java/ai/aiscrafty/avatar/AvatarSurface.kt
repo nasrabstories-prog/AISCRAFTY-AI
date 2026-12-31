@@ -17,7 +17,7 @@ class AvatarSurface(context: Context) : SurfaceView(context) {
         false
     }
     fun release() {
-        engine?.let { Engine.destroy(it) }
+        engine?.let { it.destroy() }
         engine = null
     }
 }
