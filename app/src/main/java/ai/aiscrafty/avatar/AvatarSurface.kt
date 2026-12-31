@@ -6,23 +6,39 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.google.android.filament.*
 import com.google.android.filament.gltfio.*
+import com.google.android.filament.utils.Float3
 import java.nio.ByteBuffer
+import kotlin.math.cos
+import kotlin.math.sin
 
+/**
+ * Filament GLB viewer for the bundled rigged avatar.
+ * Commands are deliberately limited to avatar transforms and embedded animation clips.
+ */
 class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Callback, Choreographer.FrameCallback {
     private var engine: Engine? = null
     private var renderer: Renderer? = null
-    private var view: View? = null
+    private var filamentView: com.google.android.filament.View? = null
     private var scene: Scene? = null
     private var cameraEntity = 0
+    private var lightEntity = 0
     private var swapChain: SwapChain? = null
     private var running = false
-    private var provider: MaterialProvider? = null
+    private var provider: UbershaderProvider? = null
     private var loader: AssetLoader? = null
     private var resources: ResourceLoader? = null
     private var asset: FilamentAsset? = null
-    private var started = 0L
-    var animationIndex = 0
-    init { holder.addCallback(this) }
+    private var animator: Animator? = null
+    private var animationIndex = -1
+    private var animationStartNanos = 0L
+    private var rootInstance = 0
+    private var offsetX = 0f
+    private var offsetZ = 0f
+    private var yaw = 0f
+    private var modelScale = 1f
+    private var lastError: String? = null
+
+    init { holder.addCallback(this); setBackgroundColor(android.graphics.Color.TRANSPARENT) }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         try {
@@ -31,36 +47,143 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             engine = e
             renderer = e.createRenderer()
             scene = e.createScene()
-            view = e.createView()
+            filamentView = e.createView()
             cameraEntity = EntityManager.get().create()
             val camera = e.createCamera(cameraEntity)
-            view!!.scene = scene
-            view!!.camera = camera
-            camera.lookAt(0.0, 0.95, 4.2, 0.0, 0.95, 0.0, 0.0, 1.0, 0.0)
+            filamentView!!.scene = scene
+            filamentView!!.camera = camera
+            camera.lookAt(0.0, 1.0, 4.5, 0.0, 0.9, 0.0, 0.0, 1.0, 0.0)
+            camera.setExposure(16.0f, 1.0f / 125.0f, 100.0f)
             swapChain = e.createSwapChain(holder.surface)
+
+            lightEntity = EntityManager.get().create()
+            LightManager.Builder(LightManager.Type.SUN)
+                .color(0.88f, 0.94f, 1.0f)
+                .intensity(90000.0f)
+                .direction(0.0f, -1.0f, -0.35f)
+                .castShadows(true)
+                .build(e, lightEntity)
+            scene!!.addEntity(lightEntity)
+
+            provider = UbershaderProvider(e)
+            loader = AssetLoader(e, provider!!, EntityManager.get())
+            resources = ResourceLoader(e, true)
+            resources!!.addStbProvider("image/png", StbProvider(e))
+            resources!!.addStbProvider("image/jpeg", StbProvider(e))
+
+            val bytes = context.assets.open("aiscrafty_woman.glb").use { it.readBytes() }
+            require(bytes.size > 1024 && bytes[0] == 0x67.toByte() && bytes[1] == 0x6C.toByte() &&
+                bytes[2] == 0x54.toByte() && bytes[3] == 0x46.toByte()) { "Avatar GLB is missing or invalid" }
+            val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
+            asset = loader!!.createAsset(buffer) ?: error("Filament could not parse avatar GLB")
+            check(resources!!.loadResources(asset!!)) { "Could not load avatar textures and buffers" }
+            asset!!.releaseSourceData()
+            scene!!.addEntities(asset!!.entities)
+            animator = asset!!.instance.animator
+            rootInstance = e.transformManager.getInstance(asset!!.root)
+            if (animator?.animationCount ?: 0 > 0) {
+                animationIndex = findAnimation(listOf("idle", "stand", "breath"))
+                if (animationIndex < 0) animationIndex = 0
+                animationStartNanos = System.nanoTime()
+            }
+            applyRootTransform()
             running = true
             Choreographer.getInstance().postFrameCallback(this)
-        } catch (_: RuntimeException) { release() }
+        } catch (t: Throwable) {
+            lastError = t.message
+            release()
+        }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
         val e = engine ?: return
-        view?.viewport = Viewport(0, 0, width, height)
-        e.getCameraComponent(cameraEntity)?.setProjection(45.0, width.toDouble() / height, 0.1, 100.0, Camera.Fov.VERTICAL)
+        filamentView?.viewport = Viewport(0, 0, width, height)
+        e.getCameraComponent(cameraEntity)?.setProjection(38.0, width.toDouble() / height, 0.05, 100.0, Camera.Fov.VERTICAL)
     }
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
-        val r = renderer
-        val s = swapChain
-        val v = view
-        if (r != null && s != null && v != null && r.beginFrame(s, frameTimeNanos)) {
-            try {
+        try {
+            val a = animator
+            if (a != null && animationIndex >= 0 && animationIndex < a.animationCount) {
+                val duration = a.getAnimationDuration(animationIndex).coerceAtLeast(0.01f)
+                val elapsed = ((frameTimeNanos - animationStartNanos).coerceAtLeast(0L) / 1_000_000_000.0).toFloat()
+                a.applyAnimation(animationIndex, elapsed % duration)
+                a.updateBoneMatrices()
+            }
+            val r = renderer
+            val s = swapChain
+            val v = filamentView
+            if (r != null && s != null && v != null && r.beginFrame(s, frameTimeNanos)) {
                 r.render(v)
-            } catch (_: RuntimeException) { running = false } finally { r.endFrame() }
+                r.endFrame()
+            }
+        } catch (t: Throwable) {
+            lastError = t.message
+            running = false
         }
         if (running) Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    /** Supported text commands: move/turn/zoom/reset and animation names. */
+    fun executeCommand(raw: String) {
+        val text = raw.trim().lowercase()
+        when {
+            text in listOf("يمين", "تحرك يمين", "right", "move right") -> offsetX += 0.12f
+            text in listOf("يسار", "تحرك يسار", "left", "move left") -> offsetX -= 0.12f
+            text in listOf("تقدم", "للأمام", "forward", "move forward") -> offsetZ -= 0.12f
+            text in listOf("تراجع", "للخلف", "back", "move back") -> offsetZ += 0.12f
+            text in listOf("استدر يمين", "دور يمين", "turn right") -> yaw += 15f
+            text in listOf("استدر يسار", "دور يسار", "turn left") -> yaw -= 15f
+            text in listOf("اقترب", "تكبير", "zoom in") -> modelScale = (modelScale * 1.1f).coerceAtMost(1.8f)
+            text in listOf("ابتعد", "تصغير", "zoom out") -> modelScale = (modelScale / 1.1f).coerceAtLeast(0.55f)
+            text in listOf("عودة", "إعادة", "توقف", "reset", "home") -> {
+                offsetX = 0f; offsetZ = 0f; yaw = 0f; modelScale = 1f
+                playNamedAnimation(listOf("idle", "stand", "breath"))
+            }
+            text.contains("امش") || text.contains("مشي") || text.contains("walk") -> playNamedAnimation(listOf("walk", "walking"))
+            text.contains("اركض") || text.contains("جري") || text.contains("run") -> playNamedAnimation(listOf("run", "running"))
+            text.contains("قف") || text.contains("ثابت") || text.contains("stand") -> playNamedAnimation(listOf("idle", "stand"))
+            text.contains("اجلس") || text.contains("sit") -> playNamedAnimation(listOf("sit", "sitting"))
+            text.contains("لوح") || text.contains("wave") -> playNamedAnimation(listOf("wave", "greet"))
+            else -> return
+        }
+        applyRootTransform()
+    }
+
+    private fun playNamedAnimation(names: List<String>) {
+        val a = animator ?: return
+        if (a.animationCount == 0) return
+        val found = findAnimation(names)
+        if (found >= 0) {
+            animationIndex = found
+            animationStartNanos = System.nanoTime()
+        }
+    }
+
+    private fun findAnimation(names: List<String>): Int {
+        val a = animator ?: return -1
+        for (i in 0 until a.animationCount) {
+            val clip = a.getAnimationName(i).lowercase()
+            if (names.any { clip.contains(it) }) return i
+        }
+        return -1
+    }
+
+    private fun applyRootTransform() {
+        val e = engine ?: return
+        if (rootInstance == 0) return
+        val angle = Math.toRadians(yaw.toDouble())
+        val c = cos(angle).toFloat() * modelScale
+        val s = sin(angle).toFloat() * modelScale
+        val matrix = floatArrayOf(
+            c, 0f, -s, 0f,
+            0f, modelScale, 0f, 0f,
+            s, 0f, c, 0f,
+            offsetX, 0f, offsetZ, 1f
+        )
+        e.transformManager.setTransform(rootInstance, matrix)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) { release() }
@@ -74,13 +197,19 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             loader?.destroyAsset(model)
         }
         asset = null
+        animator = null
         resources?.destroy(); resources = null
         loader?.destroy(); loader = null
         provider?.destroyMaterials(); provider?.destroy(); provider = null
         swapChain?.let { e.destroySwapChain(it) }; swapChain = null
-        view?.let { e.destroyView(it) }; view = null
+        filamentView?.let { e.destroyView(it) }; filamentView = null
         scene?.let { e.destroyScene(it) }; scene = null
         renderer?.let { e.destroyRenderer(it) }; renderer = null
+        if (lightEntity != 0) {
+            e.destroyLight(lightEntity)
+            EntityManager.get().destroy(lightEntity)
+            lightEntity = 0
+        }
         if (cameraEntity != 0) {
             e.destroyCameraComponent(cameraEntity)
             EntityManager.get().destroy(cameraEntity)
@@ -88,5 +217,6 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         }
         e.destroy()
         engine = null
+        rootInstance = 0
     }
 }
