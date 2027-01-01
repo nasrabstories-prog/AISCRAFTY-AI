@@ -48,6 +48,8 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
     override fun surfaceCreated(holder: SurfaceHolder) {
         try {
             Filament.init()
+            // Load gltfio JNI bindings before creating UbershaderProvider.
+            com.google.android.filament.gltfio.Gltfio.init()
             val e = Engine.create()
             engine = e
             renderer = e.createRenderer()
