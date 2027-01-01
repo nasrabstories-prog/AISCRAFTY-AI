@@ -137,15 +137,6 @@ def main():
          if j["name"].lower().endswith(":head")),
         None,
     )
-    head_morph_meshes = [
-        node for node in assets["head"]["nodes"]
-        if node["mesh"] is not None
-        and any(
-            mesh.get("name") == node["name"]
-            and max((len(p.get("targets", [])) for p in mesh.get("primitives", [])), default=0) > 0
-            for mesh in []
-        )
-    ]
     head_animation_channels = []
     for clip in assets["body"]["animations"]:
         if any(c["node_name"] == (body_head_joint or {}).get("name")
