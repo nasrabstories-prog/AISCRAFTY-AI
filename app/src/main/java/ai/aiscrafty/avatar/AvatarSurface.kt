@@ -5,6 +5,7 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.opengl.Matrix
 import com.google.android.filament.*
 import com.google.android.filament.gltfio.*
 import java.nio.ByteBuffer
@@ -28,6 +29,8 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
     private var loader: AssetLoader? = null
     private var resources: ResourceLoader? = null
     private var asset: FilamentAsset? = null
+    private var headAsset: FilamentAsset? = null
+    private var usingVitruvianPrototype = false
     private var animator: Animator? = null
     private var animationIndex = -1
     private var animationStartNanos = 0L
@@ -81,13 +84,48 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             loader = AssetLoader(e, provider!!, EntityManager.get())
             resources = ResourceLoader(e, true)
 
-            val bytes = context.assets.open("aiscrafty_woman.glb").use { it.readBytes() }
-            require(bytes.size > 1024 && bytes[0] == 0x67.toByte() && bytes[1] == 0x6C.toByte() &&
-                bytes[2] == 0x54.toByte() && bytes[3] == 0x46.toByte()) { "Avatar GLB is missing or invalid" }
-            val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
-            asset = loader!!.createAsset(buffer) ?: error("Filament could not parse avatar GLB")
-            resources!!.loadResources(asset!!)
-            scene!!.addEntities(asset!!.entities)
+            // Opt-in two-file Vitruvian runtime prototype. Keep the existing avatar as fallback.
+            try {
+                val body = loadAsset("vitruvian-prototype/vitruvian_body.glb")
+                val head = loadAsset("vitruvian-prototype/vitruvian_head.glb")
+                val headJoint = body.getFirstEntityByName("mixamorig:Head")
+                require(headJoint != 0 && e.transformManager.hasComponent(headJoint)) {
+                    "Body rig is missing mixamorig:Head"
+                }
+                val bodyHeadInstance = e.transformManager.getInstance(headJoint)
+                val headRootInstance = e.transformManager.getInstance(head.root)
+                require(headRootInstance != 0) { "Head asset root has no transform" }
+                val oldHeadRootWorld = e.transformManager.getWorldTransform(headRootInstance, null)
+                val bodyHeadWorld = e.transformManager.getWorldTransform(bodyHeadInstance, null)
+                val inverseBodyHead = FloatArray(16)
+                require(Matrix.invertM(inverseBodyHead, 0, bodyHeadWorld, 0)) {
+                    "Cannot invert body Head joint transform"
+                }
+                val localHeadRoot = FloatArray(16)
+                Matrix.multiplyMM(localHeadRoot, 0, inverseBodyHead, 0, oldHeadRootWorld, 0)
+                e.transformManager.setParent(headRootInstance, bodyHeadInstance)
+                e.transformManager.setTransform(headRootInstance, localHeadRoot)
+                asset = body
+                headAsset = head
+                usingVitruvianPrototype = true
+                scene!!.addEntities(body.entities)
+                scene!!.addEntities(head.entities)
+            } catch (prototypeError: Throwable) {
+                Log.e(TAG, "Vitruvian prototype unavailable; falling back to bundled avatar", prototypeError)
+                headAsset?.let { scene?.removeEntities(it.entities); loader?.destroyAsset(it) }
+                headAsset = null
+                asset?.let { scene?.removeEntities(it.entities); loader?.destroyAsset(it) }
+                asset = null
+                usingVitruvianPrototype = false
+                val fallbackBytes = context.assets.open("aiscrafty_woman.glb").use { it.readBytes() }
+                require(fallbackBytes.size > 1024 && fallbackBytes[0] == 0x67.toByte() &&
+                    fallbackBytes[1] == 0x6C.toByte() && fallbackBytes[2] == 0x54.toByte() &&
+                    fallbackBytes[3] == 0x46.toByte()) { "Fallback avatar GLB is missing or invalid" }
+                val fallbackBuffer = ByteBuffer.allocateDirect(fallbackBytes.size).apply { put(fallbackBytes); flip() }
+                asset = loader!!.createAsset(fallbackBuffer) ?: error("Filament could not parse fallback avatar GLB")
+                resources!!.loadResources(asset!!)
+                scene!!.addEntities(asset!!.entities)
+            }
             animator = asset!!.instance.animator
             rootInstance = e.transformManager.getInstance(asset!!.root)
             val animationNames = animator?.let { a ->
@@ -98,8 +136,9 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             if (animationIndex >= 0) animationStartNanos = System.nanoTime()
 
             faceMeshes.clear()
-            val morphTargets = asset!!.renderableEntities.flatMap { entity ->
-                val names = asset!!.getMorphTargetNames(entity).toList()
+            val faceSource = headAsset ?: asset!!
+            val morphTargets = faceSource.renderableEntities.flatMap { entity ->
+                val names = faceSource.getMorphTargetNames(entity).toList()
                 if (names.isNotEmpty()) {
                     val instance = e.renderableManager.getInstance(entity)
                     if (instance != 0) faceMeshes += FaceMesh(instance, names)
@@ -113,7 +152,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                 else "تعبيرات الوجه: ${morphTargets.joinToString(", ")}"
             asset!!.releaseSourceData()
             applyRootTransform()
-            reportDiagnostic("تم تحميل المجسم | $motionSummary | $faceSummary")
+            reportDiagnostic((if (usingVitruvianPrototype) "تم تحميل نموذج Vitruvian وربط الرأس بمفصل Head | " else "تم تحميل المجسم الاحتياطي | ") + motionSummary + " | " + faceSummary)
             running = true
             Choreographer.getInstance().postFrameCallback(this)
         } catch (t: Throwable) {
@@ -158,6 +197,16 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         if (running) Choreographer.getInstance().postFrameCallback(this)
     }
 
+    private fun loadAsset(path: String): FilamentAsset {
+        val bytes = context.assets.open(path).use { it.readBytes() }
+        require(bytes.size > 1024 && bytes[0] == 0x67.toByte() && bytes[1] == 0x6C.toByte() &&
+            bytes[2] == 0x54.toByte() && bytes[3] == 0x46.toByte()) { "Invalid GLB: $path" }
+        val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
+        val model = loader!!.createAsset(buffer) ?: error("Filament could not parse $path")
+        resources!!.loadResources(model)
+        return model
+    }
+
     /** Supported text commands: move/turn/zoom/reset and animation names. */
     fun executeCommand(raw: String) {
         val text = raw.trim().lowercase()
@@ -200,7 +249,9 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             when (expression) {
                 "smile" -> name.contains("smile") || name.contains("happy")
                 "sad" -> name.contains("sad") || name.contains("frown")
-                "surprise" -> name.contains("surprise") || name.contains("jawopen")
+                "surprise" -> name.contains("surprise") || name.contains("scared") ||
+                    name.contains("jawlower") || name.contains("mouthlargeopened") ||
+                    name.contains("eyesopenedmax")
                 else -> true
             }
         }
@@ -226,7 +277,8 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                     blinking && (name.contains("blink") || name.contains("eyeclose")) -> 1f
                     faceExpression == "smile" && (name.contains("smile") || name.contains("happy")) -> 0.8f
                     faceExpression == "sad" && (name.contains("sad") || name.contains("frown")) -> 0.75f
-                    faceExpression == "surprise" && (name.contains("surprise") || name.contains("jawopen")) -> 0.75f
+                    faceExpression == "surprise" && (name.contains("scared") || name.contains("jawlower") ||
+                        name.contains("mouthlargeopened") || name.contains("eyesopenedmax")) -> 0.75f
                     else -> 0f
                 }
             }
@@ -283,11 +335,17 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
         val e = engine ?: return
+        headAsset?.let { model ->
+            scene?.removeEntities(model.entities)
+            loader?.destroyAsset(model)
+        }
+        headAsset = null
         asset?.let { model ->
             scene?.removeEntities(model.entities)
             loader?.destroyAsset(model)
         }
         asset = null
+        usingVitruvianPrototype = false
         animator = null
         faceMeshes.clear()
         resources?.destroy(); resources = null
