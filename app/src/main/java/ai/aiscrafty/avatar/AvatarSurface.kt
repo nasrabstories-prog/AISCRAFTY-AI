@@ -37,6 +37,11 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
     private var yaw = 0f
     private var modelScale = 1f
     private var lastError: String? = null
+    private data class FaceMesh(val instance: Int, val names: List<String>)
+    private val faceMeshes = mutableListOf<FaceMesh>()
+    private var faceExpression = "neutral"
+    private var blinkUntilNanos = 0L
+    private var nextBlinkNanos = 0L
     var onDiagnostic: ((String) -> Unit)? = null
 
     private fun reportDiagnostic(message: String) {
@@ -92,9 +97,16 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             animationIndex = findAnimation(listOf("idle", "stand", "breath"))
             if (animationIndex >= 0) animationStartNanos = System.nanoTime()
 
-            val morphTargets = asset!!.renderableEntities
-                .flatMap { entity -> asset!!.getMorphTargetNames(entity).toList() }
-                .distinct()
+            faceMeshes.clear()
+            val morphTargets = asset!!.renderableEntities.flatMap { entity ->
+                val names = asset!!.getMorphTargetNames(entity).toList()
+                if (names.isNotEmpty()) {
+                    val instance = e.renderableManager.getInstance(entity)
+                    if (instance != 0) faceMeshes += FaceMesh(instance, names)
+                }
+                names
+            }.distinct()
+            nextBlinkNanos = System.nanoTime() + 2_800_000_000L
             val motionSummary = if (animationNames.isEmpty()) "لا توجد حركات مدمجة"
                 else "الحركات: ${animationNames.joinToString(", ")}"
             val faceSummary = if (morphTargets.isEmpty()) "تعبيرات الوجه: غير متوفرة في هذا الملف"
@@ -129,6 +141,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                 a.applyAnimation(animationIndex, elapsed % duration)
                 a.updateBoneMatrices()
             }
+            updateFacePerformance(frameTimeNanos)
             val r = renderer
             val s = swapChain
             val v = filamentView
@@ -166,11 +179,45 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             text.contains("قف") || text.contains("ثابت") || text.contains("stand") -> playNamedAnimation(listOf("idle", "stand"))
             text.contains("اجلس") || text.contains("sit") -> playNamedAnimation(listOf("sit", "sitting"))
             text.contains("لوح") || text.contains("wave") -> playNamedAnimation(listOf("wave", "greet"))
+            text.contains("ابتسم") || text.contains("ابتسامة") || text.contains("smile") -> setFaceExpression("smile")
+            text.contains("احزن") || text.contains("حزين") || text.contains("sad") -> setFaceExpression("sad")
+            text.contains("تفاجأ") || text.contains("متفاجئ") || text.contains("surprise") -> setFaceExpression("surprise")
+            text.contains("استرخ") || text.contains("محايد") || text.contains("neutral") -> setFaceExpression("neutral")
+            text.contains("ارمش") || text.contains("غمض") || text.contains("blink") -> blinkUntilNanos = System.nanoTime() + 180_000_000L
             else -> return
         }
         applyRootTransform()
     }
 
+    private fun setFaceExpression(expression: String) {
+        faceExpression = expression
+        if (faceMeshes.isEmpty()) {
+            reportDiagnostic("المجسم الحالي لا يحتوي على مفاتيح تعبير وجه؛ يلزم تجهيز Face Rig للشخصية الجديدة")
+        }
+    }
+
+    private fun updateFacePerformance(frameTimeNanos: Long) {
+        if (faceMeshes.isEmpty()) return
+        if (frameTimeNanos >= nextBlinkNanos) {
+            blinkUntilNanos = frameTimeNanos + 150_000_000L
+            nextBlinkNanos = frameTimeNanos + 2_400_000_000L
+        }
+        val blinking = frameTimeNanos < blinkUntilNanos
+        for (mesh in faceMeshes) {
+            val weights = FloatArray(mesh.names.size)
+            mesh.names.forEachIndexed { index, rawName ->
+                val name = rawName.lowercase().replace("_", "").replace("-", "")
+                weights[index] = when {
+                    blinking && (name.contains("blink") || name.contains("eyeclose")) -> 1f
+                    faceExpression == "smile" && (name.contains("smile") || name.contains("happy")) -> 0.8f
+                    faceExpression == "sad" && (name.contains("sad") || name.contains("frown")) -> 0.75f
+                    faceExpression == "surprise" && (name.contains("surprise") || name.contains("jawopen")) -> 0.75f
+                    else -> 0f
+                }
+            }
+            engine?.renderableManager?.setMorphWeights(mesh.instance, weights)
+        }
+    }
     private fun playNamedAnimation(names: List<String>) {
         val a = animator ?: return
         if (a.animationCount == 0) return
@@ -217,6 +264,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         }
         asset = null
         animator = null
+        faceMeshes.clear()
         resources?.destroy(); resources = null
         loader?.destroy(); loader = null
         provider?.destroyMaterials(); provider?.destroy(); provider = null
