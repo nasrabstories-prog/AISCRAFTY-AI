@@ -1,13 +1,14 @@
-# AISCRAFTY AI — آيسكرافتي
+# AISCRAFTY AI
 
-Independent Android project for an Arabic/English AI assistant with a realistic interactive female 3D avatar.
+A new project will be designed from scratch.
 
-## Phase 0.1.0
+The previous project concept and implementation have been archived in:
+`archive/aiscrafty-ai-original-2027-01-01`
 
-- Portrait, immersive interface
-- Real-time humanoid avatar using Filament and glTF 2.0
-- PBR materials, skeletal animation, facial blend shapes and lip sync
-- Arabic RTL and English LTR accessibility
-- Terminal integration planned after the avatar foundation
+## Current status
+- Project name: AISCRAFTY AI
+- New concept: Not selected yet
+- Product scope: To be chosen from the user's selected options
+- Implementation: Not started
 
-See [architecture](docs/architecture.md) and [avatar specification](docs/avatar.md).
+No previous application features or design assumptions are carried into the new project.
