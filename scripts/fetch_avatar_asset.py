@@ -3,6 +3,7 @@
 import json
 import pathlib
 import urllib.request
+import struct
 
 API = "https://grab3d.com/api/v1/models/woman-base-character.json"
 OUT = pathlib.Path("app/src/main/assets/aiscrafty_woman.glb")
@@ -29,12 +30,41 @@ with urllib.request.urlopen(download, timeout=180) as response:
 if len(data) < 1024 or data[:4] != b"glTF":
     raise SystemExit("Downloaded file is not a valid binary GLB")
 OUT.write_bytes(data)
+
+# Read the GLB JSON chunk so CI can report the actual rig/morph/animation
+# capabilities of the exact asset that is packaged into the APK.
+if len(data) < 20:
+    raise SystemExit("GLB is too short to contain a JSON chunk")
+json_length, json_type = struct.unpack_from("<II", data, 12)
+if json_type != 0x4E4F534A or 20 + json_length > len(data):
+    raise SystemExit("GLB JSON chunk is missing or malformed")
+gltf = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+meshes = gltf.get("meshes", [])
+morph_names = []
+morph_target_count = 0
+for mesh_index, mesh in enumerate(meshes):
+    mesh_names = mesh.get("extras", {}).get("targetNames", [])
+    for primitive in mesh.get("primitives", []):
+        targets = primitive.get("targets", [])
+        morph_target_count += len(targets)
+        names = mesh_names if len(mesh_names) == len(targets) else [
+            f"mesh_{mesh_index}_target_{i}" for i in range(len(targets))
+        ]
+        morph_names.extend(names)
+animations = gltf.get("animations", [])
+skins = gltf.get("skins", [])
 META.write_text(json.dumps({
     "name": model.get("name"),
     "source": model.get("page"),
     "license": model.get("license"),
-    "animations": rigged.get("animations", []),
     "file": candidate.get("file"),
-    "bytes": len(data)
+    "bytes": len(data),
+    "mesh_count": len(meshes),
+    "morph_target_count": morph_target_count,
+    "morph_target_names": sorted(set(morph_names)),
+    "animation_count": len(animations),
+    "animation_names": [item.get("name", f"animation_{i}") for i, item in enumerate(animations)],
+    "skin_count": len(skins),
+    "skin_joint_counts": [len(item.get("joints", [])) for item in skins]
 }, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"Downloaded validated CC0 rigged GLB: {len(data)} bytes")
