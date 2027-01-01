@@ -132,10 +132,31 @@ def main():
     head_joint_names = {j["name"] for s in assets["head"]["skins"] for j in s["joint_nodes"]}
     body_joint_names = {j["name"] for s in assets["body"]["skins"] for j in s["joint_nodes"]}
     common_joint_names = sorted(head_joint_names & body_joint_names)
+    body_head_joint = next(
+        (j for skin in assets["body"]["skins"] for j in skin["joint_nodes"]
+         if j["name"].lower().endswith(":head")),
+        None,
+    )
+    head_morph_meshes = [
+        node for node in assets["head"]["nodes"]
+        if node["mesh"] is not None
+        and any(
+            mesh.get("name") == node["name"]
+            and max((len(p.get("targets", [])) for p in mesh.get("primitives", [])), default=0) > 0
+            for mesh in []
+        )
+    ]
+    head_animation_channels = []
+    for clip in assets["body"]["animations"]:
+        if any(c["node_name"] == (body_head_joint or {}).get("name")
+               and c["path"] == "rotation" for c in clip["channels"]):
+            head_animation_channels.append(clip["name"])
 
     checks = {
         "head_contains_morph_targets": assets["head"]["morph_target_name_count"] > 0,
         "body_contains_animation_clips": assets["body"]["animation_count"] > 0,
+        "body_has_head_joint": body_head_joint is not None,
+        "body_animations_drive_head_rotation": len(head_animation_channels) > 0,
         "upstream_notice_declares_character_assets_cc0":
             "CC0" in notice and "character assets" in notice.lower(),
     }
@@ -153,6 +174,18 @@ def main():
             "common_joint_name_count": len(common_joint_names),
             "head_mesh_nodes": [n for n in assets["head"]["nodes"] if n["mesh"] is not None],
             "body_mesh_nodes": [n for n in assets["body"]["nodes"] if n["mesh"] is not None],
+            "body_head_joint": body_head_joint,
+            "body_animation_clips_with_head_rotation": head_animation_channels,
+            "attachment_assessment": (
+                "POTENTIALLY_ATTACHABLE_BY_TRANSFORM_PARENTING"
+                if body_head_joint and assets["head"]["morph_target_name_count"] > 0
+                else "NOT_ESTABLISHED"
+            ),
+            "attachment_limitations": [
+                "Head GLB has no skin and shares no joint names with the body.",
+                "Rigid parenting to the body's Head joint may transfer head motion, but must be proven in Filament.",
+                "Visual alignment, scale, neck seam, eye orientation and morph deformation must be tested in a runtime prototype.",
+            ],
         },
         "checks": checks,
         "integration_status": "NOT_INTEGRATED",
