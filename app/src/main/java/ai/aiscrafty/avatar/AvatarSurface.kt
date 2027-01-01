@@ -215,7 +215,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                     else -> 0f
                 }
             }
-            engine?.renderableManager?.setMorphWeights(mesh.instance, weights)
+            engine?.renderableManager?.setMorphWeights(mesh.instance, weights, 0, weights.size)
         }
     }
     private fun playNamedAnimation(names: List<String>) {
