@@ -193,6 +193,21 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         faceExpression = expression
         if (faceMeshes.isEmpty()) {
             reportDiagnostic("المجسم الحالي لا يحتوي على مفاتيح تعبير وجه؛ يلزم تجهيز Face Rig للشخصية الجديدة")
+            return
+        }
+        val matched = faceMeshes.flatMap { mesh -> mesh.names }.filter { rawName ->
+            val name = rawName.lowercase().replace("_", "").replace("-", "")
+            when (expression) {
+                "smile" -> name.contains("smile") || name.contains("happy")
+                "sad" -> name.contains("sad") || name.contains("frown")
+                "surprise" -> name.contains("surprise") || name.contains("jawopen")
+                else -> true
+            }
+        }
+        if (expression != "neutral" && matched.isEmpty()) {
+            reportDiagnostic("تم استلام أمر التعبير، لكن لا يوجد Morph Target مطابق له في المجسم الحالي")
+        } else {
+            reportDiagnostic("تم تفعيل وضع تعبير الوجه: " + expression)
         }
     }
 
@@ -219,12 +234,22 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
         }
     }
     private fun playNamedAnimation(names: List<String>) {
-        val a = animator ?: return
-        if (a.animationCount == 0) return
+        val a = animator ?: run {
+            reportDiagnostic("محرك الحركات غير جاهز حالياً")
+            return
+        }
+        if (a.animationCount == 0) {
+            reportDiagnostic("ملف الشخصية لا يحتوي على مقاطع حركة مدمجة")
+            return
+        }
         val found = findAnimation(names)
         if (found >= 0) {
             animationIndex = found
             animationStartNanos = System.nanoTime()
+            reportDiagnostic("بدأت الحركة: " + a.getAnimationName(found))
+        } else {
+            reportDiagnostic("الحركة المطلوبة غير موجودة في ملف الشخصية. المتاح: " +
+                (0 until a.animationCount).joinToString(", ") { a.getAnimationName(it) })
         }
     }
 
