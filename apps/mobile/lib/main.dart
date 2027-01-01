@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/camera_analysis_screen.dart';
+
 void main() => runApp(const AiscraftyApp());
 
 class AiscraftyApp extends StatelessWidget {
@@ -29,22 +31,32 @@ class VisualHomePage extends StatelessWidget {
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: const Padding(
-              padding: EdgeInsets.all(24),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.visibility_outlined, size: 64),
-                  SizedBox(height: 20),
-                  Text('Visual Intelligence',
+                  const Icon(Icons.visibility_outlined, size: 64),
+                  const SizedBox(height: 20),
+                  const Text('Visual Intelligence',
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
-                  SizedBox(height: 12),
-                  Text(
-                    'The cross-platform foundation is ready for camera, scene understanding, and visual engine integrations.',
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Explore the camera and on-device visual analysis foundation.',
                     textAlign: TextAlign.center,
                   ),
-                  SizedBox(height: 20),
-                  Chip(label: Text('Foundation scaffold · 0.1.0')),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const CameraAnalysisScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.camera_alt_outlined),
+                    label: const Text('Open camera analysis'),
+                  ),
+                  const SizedBox(height: 16),
+                  const Chip(label: Text('Camera foundation · 0.1.1')),
                 ],
               ),
             ),
