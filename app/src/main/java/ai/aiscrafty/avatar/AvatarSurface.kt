@@ -95,8 +95,10 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
                 val bodyHeadInstance = e.transformManager.getInstance(headJoint)
                 val headRootInstance = e.transformManager.getInstance(head.root)
                 require(headRootInstance != 0) { "Head asset root has no transform" }
-                val oldHeadRootWorld = e.transformManager.getWorldTransform(headRootInstance, null)
-                val bodyHeadWorld = e.transformManager.getWorldTransform(bodyHeadInstance, null)
+                val oldHeadRootWorld = FloatArray(16)
+                val bodyHeadWorld = FloatArray(16)
+                e.transformManager.getWorldTransform(headRootInstance, oldHeadRootWorld)
+                e.transformManager.getWorldTransform(bodyHeadInstance, bodyHeadWorld)
                 val inverseBodyHead = FloatArray(16)
                 require(Matrix.invertM(inverseBodyHead, 0, bodyHeadWorld, 0)) {
                     "Cannot invert body Head joint transform"
