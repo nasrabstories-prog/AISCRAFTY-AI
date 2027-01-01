@@ -20,5 +20,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: AISCRAFTY-0.1.0-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/src/main/assets/aiscrafty_woman_license.json
           if-no-files-found: error
