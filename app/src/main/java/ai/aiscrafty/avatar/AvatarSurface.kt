@@ -82,17 +82,26 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
             asset = loader!!.createAsset(buffer) ?: error("Filament could not parse avatar GLB")
             resources!!.loadResources(asset!!)
-            asset!!.releaseSourceData()
             scene!!.addEntities(asset!!.entities)
             animator = asset!!.instance.animator
             rootInstance = e.transformManager.getInstance(asset!!.root)
-            if (animator?.animationCount ?: 0 > 0) {
-                animationIndex = findAnimation(listOf("idle", "stand", "breath"))
-                if (animationIndex < 0) animationIndex = 0
-                animationStartNanos = System.nanoTime()
-            }
+            val animationNames = animator?.let { a ->
+                (0 until a.animationCount).map { a.getAnimationName(it) }.filter { it.isNotBlank() }
+            } ?: emptyList()
+            // Do not force the first clip (the current asset's first clip is a locomotion cycle).
+            animationIndex = findAnimation(listOf("idle", "stand", "breath"))
+            if (animationIndex >= 0) animationStartNanos = System.nanoTime()
+
+            val morphTargets = asset!!.renderableEntities
+                .flatMap { entity -> asset!!.getMorphTargetNames(entity).toList() }
+                .distinct()
+            val motionSummary = if (animationNames.isEmpty()) "لا توجد حركات مدمجة"
+                else "الحركات: ${animationNames.joinToString(", ")}"
+            val faceSummary = if (morphTargets.isEmpty()) "تعبيرات الوجه: غير متوفرة في هذا الملف"
+                else "تعبيرات الوجه: ${morphTargets.joinToString(", ")}"
+            asset!!.releaseSourceData()
             applyRootTransform()
-            reportDiagnostic("تم تحميل المجسم وتهيئة محرك العرض")
+            reportDiagnostic("تم تحميل المجسم | $motionSummary | $faceSummary")
             running = true
             Choreographer.getInstance().postFrameCallback(this)
         } catch (t: Throwable) {
