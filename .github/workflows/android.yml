@@ -17,6 +17,8 @@ jobs:
         run: cat app/src/main/assets/aiscrafty_woman_license.json
       - name: Audit Vitruvian candidate assets (evaluation only)
         run: python scripts/inspect_vitruvian_candidate.py
+      - name: Stage separate head and body as opt-in prototype assets
+        run: python scripts/stage_vitruvian_assets.py
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -28,4 +30,6 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/src/main/assets/aiscrafty_woman_license.json
             build/vitruvian-candidate/candidate-report.json
+            app/src/main/assets/vitruvian-prototype/*.glb
+            app/src/main/assets/vitruvian-prototype/prototype-manifest.json
           if-no-files-found: error
