@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:aiscrafty_visual/engines/local_image_analyzer.dart';
@@ -26,6 +28,6 @@ void main() {
   });
 
   test('rejects invalid image bytes', () {
-    expect(() => analyzer.analyze([1, 2, 3]), throwsFormatException);
+    expect(() => analyzer.analyze(Uint8List.fromList([1, 2, 3])), throwsFormatException);
   });
 }
