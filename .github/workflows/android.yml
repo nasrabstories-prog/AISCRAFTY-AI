@@ -13,6 +13,8 @@ jobs:
         with:
           python-version: '3.x'
       - run: python scripts/fetch_avatar_asset.py
+      - name: Report bundled avatar capabilities
+        run: cat app/src/main/assets/aiscrafty_woman_license.json
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
