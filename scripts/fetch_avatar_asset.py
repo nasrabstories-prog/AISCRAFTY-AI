@@ -53,6 +53,29 @@ for mesh_index, mesh in enumerate(meshes):
         morph_names.extend(names)
 animations = gltf.get("animations", [])
 skins = gltf.get("skins", [])
+nodes = gltf.get("nodes", [])
+animation_channels = []
+for animation_index, animation in enumerate(animations):
+    channels = []
+    for channel in animation.get("channels", []):
+        target = channel.get("target", {})
+        node_index = target.get("node")
+        node_name = nodes[node_index].get("name", f"node_{node_index}") if isinstance(node_index, int) and node_index < len(nodes) else None
+        channels.append({
+            "node": node_name,
+            "path": target.get("path")
+        })
+    animation_channels.append({
+        "name": animation.get("name", f"animation_{animation_index}"),
+        "channels": channels
+    })
+joint_names = []
+for skin in skins:
+    joint_names.append([
+        nodes[index].get("name", f"node_{index}")
+        for index in skin.get("joints", [])
+        if isinstance(index, int) and 0 <= index < len(nodes)
+    ])
 META.write_text(json.dumps({
     "name": model.get("name"),
     "source": model.get("page"),
@@ -65,6 +88,8 @@ META.write_text(json.dumps({
     "animation_count": len(animations),
     "animation_names": [item.get("name", f"animation_{i}") for i, item in enumerate(animations)],
     "skin_count": len(skins),
-    "skin_joint_counts": [len(item.get("joints", [])) for item in skins]
+    "skin_joint_counts": [len(item.get("joints", [])) for item in skins],
+    "skin_joint_names": joint_names,
+    "animation_channels": animation_channels
 }, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"Downloaded validated CC0 rigged GLB: {len(data)} bytes")
