@@ -2,6 +2,7 @@ import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engines/local_image_analyzer.dart';
+import '../engines/local_object_detection_engine.dart';
 
 class CameraAnalysisScreen extends StatefulWidget {
   const CameraAnalysisScreen({super.key});
@@ -14,7 +15,9 @@ class _CameraAnalysisScreenState extends State<CameraAnalysisScreen> {
   final _analyzer = const LocalImageAnalyzer();
   late final Future<void> _cameraReady;
   CameraController? _controller;
+  LocalObjectDetectionEngine? _objectEngine;
   ImageAnalysis? _analysis;
+  List<DetectedObjectSummary> _objects = const [];
   String? _error;
   bool _capturing = false;
 
@@ -51,11 +54,16 @@ class _CameraAnalysisScreenState extends State<CameraAnalysisScreen> {
       final picture = await controller.takePicture();
       final bytes = await picture.readAsBytes();
       final result = _analyzer.analyze(bytes);
+      _objectEngine ??= LocalObjectDetectionEngine();
+      final objects = await _objectEngine!.analyzeFile(picture.path);
       if (!mounted) return;
-      setState(() => _analysis = result);
+      setState(() {
+        _analysis = result;
+        _objects = objects;
+      });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = 'Unable to analyze image: $error');
+      setState(() => _error = 'Unable to complete local visual analysis: $error');
     } finally {
       if (mounted) setState(() => _capturing = false);
     }
@@ -64,6 +72,7 @@ class _CameraAnalysisScreenState extends State<CameraAnalysisScreen> {
   @override
   void dispose() {
     _controller?.dispose();
+    _objectEngine?.close();
     super.dispose();
   }
 
@@ -119,6 +128,38 @@ class _CameraAnalysisScreenState extends State<CameraAnalysisScreen> {
                           Text('Average luminance: ${analysis.averageBrightness.toStringAsFixed(1)} / 255'),
                           Text('Image size: ${analysis.width} × ${analysis.height}'),
                           Text('Pixels sampled: ${analysis.sampledPixels}'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Detected objects (on device)',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          Text('Objects found: ${_objects.length}'),
+                          if (_objects.isEmpty)
+                            const Text('No objects were confidently detected in this image.')
+                          else
+                            ..._objects.asMap().entries.map((entry) {
+                              final object = entry.value;
+                              final confidence = object.labels.isEmpty
+                                  ? null
+                                  : object.labels.first.confidence;
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  '${entry.key + 1}. ${object.displayName}'
+                                  '${confidence == null ? '' : ' — ${(confidence * 100).toStringAsFixed(0)}% confidence'}'
+                                  '\nRegion: ${object.width.toStringAsFixed(0)} × ${object.height.toStringAsFixed(0)} px',
+                                ),
+                              );
+                            }),
                         ],
                       ),
                     ),
