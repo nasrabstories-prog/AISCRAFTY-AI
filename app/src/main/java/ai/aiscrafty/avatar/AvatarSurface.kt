@@ -274,7 +274,7 @@ class AvatarSurface(context: Context) : SurfaceView(context), SurfaceHolder.Call
             mesh.names.forEachIndexed { index, rawName ->
                 val name = rawName.lowercase().replace("_", "").replace("-", "")
                 weights[index] = when {
-                    blinking && (name.contains("blink") || name.contains("eyeclose")) -> 1f
+                    blinking && (name.contains("blink") || name.contains("eyeclose") || name.contains("eyesclosedmax")) -> 1f
                     faceExpression == "smile" && (name.contains("smile") || name.contains("happy")) -> 0.8f
                     faceExpression == "sad" && (name.contains("sad") || name.contains("frown")) -> 0.75f
                     faceExpression == "surprise" && (name.contains("scared") || name.contains("jawlower") ||
